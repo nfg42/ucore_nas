@@ -1,0 +1,85 @@
+---
+- name: Ensure ACME output dir exists
+  ansible.builtin.file:
+    path: "{{ acme.out_dir }}"
+    state: directory
+    mode: '0755'
+
+- name: acme.sh quadlet
+  ansible.builtin.copy:
+    dest: /etc/containers/systemd/acme-sh.container
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=acme.sh DNS-01 issuer (DuckDNS via DNS-alias)
+
+      [Container]
+      Image=ghcr.io/acmesh-official/acme.sh:latest
+      AutoUpdate=registry
+      Network=host
+      Volume={{ acme.out_dir }}:/acme.sh/output:z
+      Env=DUCKDNS_TOKEN={{ acme.duckdns_token }}
+      Env=ACME_DOMAIN={{ acme.domain }}
+      ReadOnly=true
+      CapDrop=ALL
+
+      [Service]
+      Restart=always
+
+      [Install]
+      WantedBy=multi-user.target
+
+- name: acme.sh initial issue script
+  ansible.builtin.copy:
+    dest: /usr/local/sbin/acme-issue.sh
+    mode: '0755'
+    content: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+      d="{{ acme.domain }}"
+      token="{{ acme.duckdns_token }}"
+      out="{{ acme.out_dir }}"
+      docker run --rm         -e DUCKDNS_TOKEN="$token"         -v "$out":/acme.sh/output         ghcr.io/acmesh-official/acme.sh:latest         --issue --dns dns_duckdns -d "$d" -d "*.${d}"         --keylength ec-256 --server letsencrypt --home /acme.sh/output
+      # export to files Traefik expects
+      cp -f "$out/${d}_ecc/${d}.cer"               "{{ proxy.tls_cert_dir }}/{{ acme.domain }}.crt"
+      cp -f "$out/${d}_ecc/${d}.key"               "{{ proxy.tls_key_dir }}/{{ acme.domain }}.key"
+      cp -f "$out/${d}_ecc/fullchain.cer"          "{{ proxy.tls_cert_dir }}/wildcard.crt"
+      cp -f "$out/${d}_ecc/${d}.key"               "{{ proxy.tls_key_dir }}/wildcard.key"
+      restorecon -R "{{ proxy.tls_cert_dir }}" "{{ proxy.tls_key_dir }}" || true
+
+- name: acme.sh renew timer (daily)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/acme-renew.service
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=Renew ACME certificates (acme.sh)
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/bin/podman run --rm         -e DUCKDNS_TOKEN={{ acme.duckdns_token }}         -v {{ acme.out_dir }}:/acme.sh/output         ghcr.io/acmesh-official/acme.sh:latest         --renew-all --home /acme.sh/output
+
+- name: acme.sh renew timer unit
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/acme-renew.timer
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=Daily ACME renew
+
+      [Timer]
+      OnCalendar=daily
+      Persistent=true
+
+      [Install]
+      WantedBy=timers.target
+
+- name: Enable ACME units
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop:
+    - acme-renew.timer
+    - acme-sh.container

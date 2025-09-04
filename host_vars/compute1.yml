@@ -1,0 +1,5 @@
+---
+network:
+  uplink_iface: enp3s0
+roles_enabled: [media, base, proxy, diun]
+recordings_device: "/dev/disk/by-id/demo-recording-hdd"

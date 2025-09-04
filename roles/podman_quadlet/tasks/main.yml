@@ -1,0 +1,20 @@
+---
+- name: Ensure quadlet dir exists
+  ansible.builtin.file:
+    path: /etc/containers/systemd
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Create Podman networks (idempotent) for proxy & arr/infra
+  include_role:
+    name: networking_nm
+  vars:
+    # re-use networking role network creation task
+    network: "{{ hostvars[inventory_hostname].network | default({}) | combine({'vlans': group_vars.network.vlans | default({})}, recursive=True) }}"
+  tags: [net]
+
+- name: (Placeholder) — stacks will drop quadlets here in later steps
+  ansible.builtin.debug:
+    msg: "Quadlets directory prepared. Traefik/DIUN quadlets installed by their roles."

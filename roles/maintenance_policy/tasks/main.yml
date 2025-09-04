@@ -1,0 +1,65 @@
+---
+- name: bootc upgrade timer/service
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/bootc-upgrade.service
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=bootc upgrade --apply
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/bin/bootc upgrade --apply
+  register: bootc_service
+
+- name: bootc upgrade timer unit (02:00 daily)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/bootc-upgrade.timer
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=Nightly bootc upgrade
+
+      [Timer]
+      OnCalendar=*-*-* 02:00:00
+      Persistent=true
+
+      [Install]
+      WantedBy=timers.target
+
+- name: Conditional reboot service (02:30)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/bootc-reboot-if-staged.service
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=Reboot if a new bootc deployment is staged
+
+      [Service]
+      Type=oneshot
+      ExecStart=/bin/sh -c 'bootc status | grep -q "staged: true" && systemctl reboot || true'
+
+- name: Conditional reboot timer
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/bootc-reboot-if-staged.timer
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=Nightly conditional reboot after bootc upgrade
+
+      [Timer]
+      OnCalendar=*-*-* 02:30:00
+      Persistent=true
+
+      [Install]
+      WantedBy=timers.target
+
+- name: Enable maintenance timers
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop:
+    - bootc-upgrade.timer
+    - bootc-reboot-if-staged.timer

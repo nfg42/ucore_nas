@@ -1,0 +1,57 @@
+---
+- name: 00 Preflight (all ucore hosts)
+  hosts: ucore
+  gather_facts: true
+  tags: [preflight]
+  roles: [preflight_os]
+
+- name: 10 Base OS (all ucore hosts)
+  hosts: ucore
+  tags: [base]
+  roles: [base_os]
+
+- name: 20 Networking (bridges, podman nets)
+  hosts: ucore
+  serial: 1
+  tags: [net]
+  roles: [networking_nm]
+
+- name: 40 Storage (Btrfs/MergerFS, mover; SnapRAID; ZFS/Sanoid)
+  hosts: storage1,compute1
+  serial: 1
+  tags: [storage]
+  roles:
+    - storage_btrfs_mergerfs
+    - storage_snapraid
+    - storage_zfs_sanoid
+
+- name: 50 Containers runtime & quadlets
+  hosts: ucore
+  tags: [podman]
+  roles:
+    - podman_quadlet
+
+- name: 55 Reverse proxy & ACME
+  hosts: ucore
+  tags: [proxy]
+  roles:
+    - acme_sh
+    - proxy_traefik
+
+- name: 60 Stacks (infra/media)
+  hosts: storage1
+  tags: [stacks, infra]
+  roles: []
+  # (Next step: add stacks_infra role)
+- name: 61 Stacks (media)
+  hosts: compute1
+  tags: [stacks, media]
+  roles: []
+  # (Next step: add stacks_media role)
+
+- name: 70 DIUN & maintenance policy
+  hosts: ucore
+  tags: [monitor, maint]
+  roles:
+    - diun
+    - maintenance_policy

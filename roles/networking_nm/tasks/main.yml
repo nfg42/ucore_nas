@@ -1,0 +1,44 @@
+---
+- name: Show safe-networking plan (dry-run guard)
+  ansible.builtin.debug:
+    msg:
+      - "DRY-RUN={{ network.dry_run | bool }} — will {{ 'NOT ' if network.dry_run | bool else '' }}apply NM changes."
+      - "Uplink={{ (hostvars[inventory_hostname].network.uplink_iface | default('enp3s0')) }}"
+      - "VLANs={{ network.vlans | to_nice_yaml }}"
+
+- name: Render NM keyfiles with autoconnect=no (dry-run mode)
+  when: network.dry_run | bool
+  ansible.builtin.template:
+    src: nm-bridge-vlan.nmconnection.j2
+    dest: "/etc/NetworkManager/system-connections/{{ item.value.bridge }}.nmconnection"
+    owner: root
+    group: root
+    mode: '0600'
+  loop: "{{ network.vlans | dict2items }}"
+
+- name: Print activation commands (manual step)
+  when: network.dry_run | bool
+  ansible.builtin.debug:
+    msg:
+      - "To activate after review:"
+      - "nmcli con up {{ item.value.bridge }}"
+      - "and ensure containers attach via Podman ipvlan networks."
+  loop: "{{ network.vlans | dict2items }}"
+
+- name: Create Podman ipvlan networks per VLAN
+  vars:
+    parent_bridge: "{{ item.value.bridge }}"
+    subnet_v4: "{{ item.value.cidr_v4 }}"
+    gw_v4: "{{ item.value.gw_v4 }}"
+  containers.podman.podman_network:
+    name: "vlan{{ item.key }}"
+    driver: ipvlan
+    internal: false
+    state: present
+    opt:
+      mode: l2
+      parent: "{{ parent_bridge }}"
+    subnets:
+      - subnet: "{{ subnet_v4 }}"
+        gateway: "{{ gw_v4 }}"
+  loop: "{{ network.vlans | dict2items }}"

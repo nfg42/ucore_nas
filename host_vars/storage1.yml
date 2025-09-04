@@ -1,0 +1,4 @@
+---
+network:
+  uplink_iface: enp3s0
+roles_enabled: [storage, infra, base, proxy, diun]

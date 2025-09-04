@@ -1,0 +1,4 @@
+---
+network:
+  dry_run: true
+  vlans: {}

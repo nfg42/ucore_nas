@@ -1,0 +1,128 @@
+---
+# Global defaults (safe to publish; real secrets stay off-repo via SOPS)
+site_domain: "home.example.com"           # demo; change later
+public_repo_safe: true
+
+network:
+  dry_run: true
+  vlans:
+    "10": { bridge: br10, cidr_v4: 192.168.10.0/24, gw_v4: 192.168.10.1, ipv6: false }
+    "20": { bridge: br20, cidr_v4: 192.168.20.0/24, gw_v4: 192.168.20.1, ipv6: false }
+    "30": { bridge: br30, cidr_v4: 192.168.30.0/24, gw_v4: 192.168.30.1, ipv6: false }
+  # host uplink NIC is set per-host in host_vars or above in inventory
+
+arr_ipv6_enabled: false   # toggle later to test IPv6 egress on VLAN10
+
+storage:
+  containers_root: /var/mnt/containers
+  downloads_root: /var/mnt/downloads
+  mergerfs:
+    mountpoint: /var/mnt/storage
+    branches:
+      - /var/mnt/cache
+      - /var/mnt/disks/d1
+      - /var/mnt/disks/d2
+    options: "category.create=epmfs,moveonenospc=true,minfreespace=200G,use_ino,cache.files=off,xattr,fsname=mergerfs"
+  mover:
+    age_days: 2
+    ssd_usage_threshold_pct: 70
+    window_start: "02:40"
+    window_end:   "03:00"
+
+snapraid:
+  parity: [ "/dev/disk/by-id/demo-parity-0" ]    # fill actual IDs
+  data:
+    - "/dev/disk/by-id/demo-data-0"
+    - "/dev/disk/by-id/demo-data-1"
+  content_subvol_roots:
+    - "/var/mnt/disks/d1/@snapraid_content"
+    - "/var/mnt/disks/d2/@snapraid_content"
+  excludes:
+    - "/var/mnt/cache/**"
+    - "/var/mnt/downloads/incomplete/**"
+    - "**/.partial~"
+    - "**/.!qB*"
+    - "**/_unpack*/"
+    - "**/.@__thumb/**"
+    - "**/@eaDir/**"
+    - "**/.DS_Store"
+    - "**/Thumbs.db"
+    - "**/.AppleDouble/**"
+    - "**/lost+found/**"
+    - "**/.Trash-*/"
+    - "**/#recycle/**"
+
+zfs:
+  pool: zfs1
+  datasets:
+    - { name: "zfs1/nextcloud/data", mountpoint: "/var/mnt/zfs1/nextcloud/data" }
+    - { name: "zfs1/immich/library", mountpoint: "/var/mnt/zfs1/immich/library" }
+    - { name: "zfs1/paperless/data", mountpoint: "/var/mnt/zfs1/paperless/data" }
+  sanoid:
+    hourly: 24
+    daily: 7
+    weekly: 4
+    monthly: 6
+  scrub_day: "1"    # monthly on 1st @ 03:30
+
+podman_defaults:
+  uid: 2000
+  gid: 2000
+
+proxy:
+  type: traefik                     # traefik|nginx|caddy (we ship traefik)
+  http_port: 80
+  https_port: 443
+  tls_cert_dir: /var/mnt/containers/ssl/certs
+  tls_key_dir:  /var/mnt/containers/ssl/certs
+
+acme:
+  method: "duckdns"                 # duckdns via DNS-alias; demo defaults
+  domain: "home.example.com"        # demo
+  duckdns_subdomain: "demo-duck"
+  duckdns_token: "DEMO_TOKEN"       # replace via SOPS later
+  cert_names:
+    - "home.example.com"
+    - "*.home.example.com"
+  out_dir: "/var/mnt/containers/ssl/certs"
+
+diun:
+  enabled: true
+  file_provider:
+    images:
+      - "traefik:latest"
+      - "ghcr.io/crazy-max/diun:latest"
+      - "ghcr.io/acmesh-official/acme.sh:latest"
+  smtp:
+    host: "smtp.fastmail.com"
+    port: 587
+    starttls: true
+    user: "user@example.com"        # replace via SOPS
+    pass: "CHANGE_ME"               # replace via SOPS
+    from: "user@example.com"
+    to:   "user@example.com"
+
+services:
+  plex:
+    enabled: true
+    dvr_path: "/var/mnt/recordings"
+    port: 32400
+  jellyfin:
+    enabled: false
+    port: 8096
+  arr_stack:
+    enabled: true
+    apps:
+      - { name: qbittorrent, port: 8080 }
+      - { name: sabnzbd,    port: 8080 }
+      - { name: radarr,     port: 7878 }
+      - { name: sonarr,     port: 8989 }
+      - { name: prowlarr,   port: 9696 }
+      - { name: bazarr,     port: 6767 }
+  infra:
+    technitium:
+      enabled: true
+      ui_port: 5380
+    unifi:
+      enabled: true
+      ui_port: 8443

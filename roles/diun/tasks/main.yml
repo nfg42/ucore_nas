@@ -1,0 +1,78 @@
+---
+- name: Create DIUN config dir
+  ansible.builtin.file:
+    path: /etc/diun
+    state: directory
+    mode: '0755'
+
+- name: Install diun config
+  ansible.builtin.template:
+    src: diun.yml.j2
+    dest: /etc/diun/diun.yml
+    mode: '0644'
+
+- name: Install watched images list
+  ansible.builtin.template:
+    src: images.yml.j2
+    dest: /etc/diun/images.yml
+    mode: '0644'
+
+- name: DIUN quadlet
+  ansible.builtin.copy:
+    dest: /etc/containers/systemd/diun.container
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=DIUN image update notifier
+
+      [Container]
+      Image=ghcr.io/crazy-max/diun:latest
+      AutoUpdate=registry
+      Network=host
+      Volume=/etc/diun:/diun:ro,z
+      ReadOnly=true
+      CapDrop=ALL
+
+      [Service]
+      Restart=always
+      ExecStartPre=/bin/sh -c 'test -f /etc/diun/diun.yml'
+
+      [Install]
+      WantedBy=multi-user.target
+
+- name: DIUN timer via systemd (01:40 daily restart)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/diun-restart.timer
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=Daily DIUN restart
+
+      [Timer]
+      OnCalendar=*-*-* 01:40:00
+      Persistent=true
+
+      [Install]
+      WantedBy=timers.target
+
+- name: DIUN restart service
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/diun-restart.service
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=Restart DIUN to refresh file provider
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/bin/systemctl restart diun.container
+
+- name: Enable DIUN units
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop:
+    - diun.container
+    - diun-restart.timer

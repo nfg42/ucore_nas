@@ -1,0 +1,108 @@
+---
+- name: Ensure mountpoints exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  loop:
+    - /var/mnt/cache
+    - /var/mnt/disks/d1
+    - /var/mnt/disks/d2
+    - "{{ storage.mergerfs.mountpoint }}"
+    - "{{ storage.containers_root }}"
+    - "{{ storage.downloads_root }}"
+
+- name: Mount MergerFS pool (fstab-managed)
+  ansible.builtin.mount:
+    path: "{{ storage.mergerfs.mountpoint }}"
+    src: "{{ storage.mergerfs.branches | join(':') }}"
+    fstype: fuse.mergerfs
+    opts: "{{ storage.mergerfs.options }}"
+    state: mounted
+
+- name: Ensure containers per-stack layout exists (and NOCOW for db/)
+  vars:
+    stacks: [arr, media, infra]
+  block:
+    - name: Create subdirs
+      ansible.builtin.file:
+        path: "{{ storage.containers_root }}/{{ item.0 }}/{{ item.1 }}"
+        state: directory
+        owner: "{{ podman_defaults.uid }}"
+        group: "{{ podman_defaults.gid }}"
+        mode: '0750'
+      loop: "{{ query('nested', stacks, ['app','db','cache']) }}"
+    - name: Disable COW on db dirs (NOCOW)
+      ansible.builtin.command: "chattr +C {{ storage.containers_root }}/{{ item }}/db"
+      args: { creates: "{{ storage.containers_root }}/{{ item }}/db/.nocow" }
+      register: nocow_out
+      changed_when: nocow_out.rc == 0
+      failed_when: false
+      loop: "{{ stacks }}"
+    - name: Mark db dirs as nocow (marker file)
+      ansible.builtin.file:
+        path: "{{ storage.containers_root }}/{{ item }}/db/.nocow"
+        state: touch
+      loop: "{{ stacks }}"
+
+- name: Install mover script
+  ansible.builtin.copy:
+    dest: /usr/local/sbin/mergerfs-mover.sh
+    mode: '0755'
+    owner: root
+    group: root
+    content: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+      SRC="/var/mnt/cache"
+      DST="/var/mnt/storage"
+      AGE_DAYS="{{ storage.mover.age_days }}"
+      THRESH="{{ storage.mover.ssd_usage_threshold_pct }}"
+      # Move old files
+      find "$SRC" -type f -mtime +${AGE_DAYS} -print0 | rsync -aHAX --files-from=- --from0 --remove-source-files / "$DST/"
+      # Threshold move
+      USED=$(df -P "$SRC" | awk 'NR==2{print int(100-$5)}'); USED=$((100-USED))
+      if [[ "$USED" -ge "$THRESH" ]]; then
+        find "$SRC" -type f -print0 | rsync -aHAX --files-from=- --from0 --remove-source-files / "$DST/"
+      fi
+      # Cleanup empty dirs
+      find "$SRC" -type d -empty -delete
+      # Restore SELinux contexts
+      restorecon -R "$DST" "$SRC" || true
+
+- name: Systemd unit for mover
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/mergerfs-mover.service
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=Move files from SSD cache to HDD pool (MergerFS)
+      After=local-fs.target
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/sbin/mergerfs-mover.sh
+
+- name: Timer for mover (02:40 daily)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/mergerfs-mover.timer
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=Schedule MergerFS mover
+
+      [Timer]
+      OnCalendar=*-*-* 02:40:00
+      Persistent=true
+
+      [Install]
+      WantedBy=timers.target
+
+- name: Enable mover timer
+  ansible.builtin.systemd:
+    name: mergerfs-mover.timer
+    enabled: true
+    state: started
+    daemon_reload: true

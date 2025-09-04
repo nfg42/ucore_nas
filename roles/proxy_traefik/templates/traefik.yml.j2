@@ -1,0 +1,17 @@
+entryPoints:
+  web:
+    address: ":{{ proxy.http_port }}"
+  websecure:
+    address: ":{{ proxy.https_port }}"
+
+providers:
+  file:
+    directory: "/etc/traefik/dynamic"
+    watch: true
+
+tls:
+  certificates:
+    - certFile: "{{ proxy.tls_cert_dir }}/{{ acme.domain }}.crt"
+      keyFile: "{{ proxy.tls_key_dir }}/{{ acme.domain }}.key"
+    - certFile: "{{ proxy.tls_cert_dir }}/wildcard.crt"
+      keyFile: "{{ proxy.tls_key_dir }}/wildcard.key"

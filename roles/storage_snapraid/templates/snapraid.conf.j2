@@ -1,0 +1,19 @@
+# SnapRAID configuration (generated)
+parity {{ snapraid.parity | join(' ') }}
+
+{% for d in snapraid.data %}
+data {{ d }}
+{% endfor %}
+
+{% for c in snapraid.content_subvol_roots %}
+content {{ c }}
+{% endfor %}
+
+# Excludes
+{% for e in snapraid.excludes %}
+exclude {{ e }}
+{% endfor %}
+
+blocksize 256
+autosave 500
+pool /var/mnt/storage

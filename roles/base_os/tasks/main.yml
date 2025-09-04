@@ -1,0 +1,47 @@
+---
+- name: Harden SSH (disable password auth)
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/10-hardening.conf
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      ChallengeResponseAuthentication no
+      # Keep SELinux contexts intact on keys
+  notify: Restart sshd
+
+- name: journald limits (persistent, rate limit)
+  ansible.builtin.copy:
+    dest: /etc/systemd/journald.conf.d/99-ucore.conf
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      [Journal]
+      Storage=persistent
+      SystemMaxUse=1G
+      RuntimeMaxUse=256M
+      RateLimitIntervalSec=30s
+      RateLimitBurst=200
+
+- name: Ensure persistent journal directory exists
+  ansible.builtin.file:
+    path: /var/log/journal
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Reload systemd-journald
+  ansible.builtin.systemd:
+    name: systemd-journald
+    state: restarted
+    daemon_reload: true
+
+handlers:
+  - name: Restart sshd
+    ansible.builtin.systemd:
+      name: sshd
+      state: restarted

@@ -1,0 +1,13 @@
+# Sanoid policy (datasets for user data only)
+{% for ds in zfs.datasets %}
+[{{ ds.name }}]
+        use_template = prod
+{% endfor %}
+
+[template_provisioner:prod]
+        autosnap = yes
+        autoprune = yes
+        hourly = {{ zfs.sanoid.hourly }}
+        daily = {{ zfs.sanoid.daily }}
+        weekly = {{ zfs.sanoid.weekly }}
+        monthly = {{ zfs.sanoid.monthly }}

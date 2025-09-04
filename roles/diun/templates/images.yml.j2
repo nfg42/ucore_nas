@@ -1,0 +1,4 @@
+# Primary containers to watch (subcontainers intentionally omitted)
+{% for img in diun.file_provider.images %}
+- name: {{ img }}
+{% endfor %}

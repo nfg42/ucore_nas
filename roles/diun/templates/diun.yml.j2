@@ -1,0 +1,17 @@
+watch:
+  workers: 5
+providers:
+  file:
+    filename: /etc/diun/images.yml
+
+notif:
+  mail:
+    host: "{{ diun.smtp.host }}"
+    port: {{ diun.smtp.port }}
+    ssl: {{ (not diun.smtp.starttls) | lower }}
+    insecureSkipVerify: true
+    username: "{{ diun.smtp.user }}"
+    password: "{{ diun.smtp.pass }}"
+    from: "{{ diun.smtp.from }}"
+    to:
+      - "{{ diun.smtp.to }}"

@@ -1,0 +1,53 @@
+---
+- name: Create Traefik config dirs
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: '0755'
+  loop:
+    - /etc/traefik
+    - /etc/traefik/dynamic
+    - "{{ proxy.tls_cert_dir }}"
+
+- name: Install Traefik static config
+  ansible.builtin.template:
+    src: traefik.yml.j2
+    dest: /etc/traefik/traefik.yml
+    mode: '0644'
+
+- name: Install Traefik dynamic defaults
+  ansible.builtin.template:
+    src: dynamic/default.toml.j2
+    dest: /etc/traefik/dynamic/default.toml
+    mode: '0644'
+
+- name: Traefik quadlet
+  ansible.builtin.copy:
+    dest: /etc/containers/systemd/traefik.container
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=Traefik reverse proxy
+
+      [Container]
+      Image=traefik:latest
+      AutoUpdate=registry
+      Network=host
+      Volume=/etc/traefik:/etc/traefik:ro,z
+      Volume={{ proxy.tls_cert_dir }}:{{ proxy.tls_cert_dir }}:ro,z
+      ReadOnly=true
+      CapDrop=ALL
+      SecurityLabelDisable=false
+
+      [Service]
+      Restart=always
+
+      [Install]
+      WantedBy=multi-user.target
+
+- name: Enable traefik
+  ansible.builtin.systemd:
+    name: traefik.container
+    enabled: true
+    state: started
+    daemon_reload: true

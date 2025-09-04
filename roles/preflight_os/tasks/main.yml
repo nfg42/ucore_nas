@@ -1,0 +1,24 @@
+---
+- name: Assert SELinux is enforcing
+  assert:
+    that:
+      - ansible_selinux is defined
+      - ansible_selinux.status == "enabled"
+      - ansible_selinux.mode == "enforcing"
+    fail_msg: "SELinux must be enforcing per policy."
+
+- name: Verify bootc is present
+  ansible.builtin.command: which bootc
+  register: bootc_bin
+  changed_when: false
+  failed_when: bootc_bin.rc != 0
+
+- name: Verify nmcli is present
+  ansible.builtin.command: which nmcli
+  register: nmcli_bin
+  changed_when: false
+  failed_when: nmcli_bin.rc != 0
+
+- name: Timezone set
+  community.general.timezone:
+    name: "{{ timezone | default('America/Chicago') }}"

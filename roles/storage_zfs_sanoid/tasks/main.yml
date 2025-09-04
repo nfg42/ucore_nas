@@ -1,0 +1,72 @@
+---
+- name: Install sanoid.conf
+  ansible.builtin.template:
+    src: sanoid.conf.j2
+    dest: /etc/sanoid/sanoid.conf
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Sanoid timer/service (snapshots)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/sanoid.timer
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=Sanoid periodic snapshots
+
+      [Timer]
+      OnCalendar=hourly
+      Persistent=true
+
+      [Install]
+      WantedBy=timers.target
+
+- name: Sanoid service
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/sanoid.service
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=Run Sanoid snapshots
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/sbin/sanoid --cron
+
+- name: Monthly ZFS scrub timer (1st 03:30)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/zfs-scrub@{{ zfs.pool }}.timer
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=Monthly scrub of ZFS pool {{ zfs.pool }}
+
+      [Timer]
+      OnCalendar=*-*-01 03:30:00
+      Persistent=true
+
+      [Install]
+      WantedBy=timers.target
+
+- name: ZFS scrub service
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/zfs-scrub@.service
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=ZFS scrub for pool %i
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/sbin/zpool scrub %i
+
+- name: Enable timers
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop:
+    - sanoid.timer
+    - "zfs-scrub@{{ zfs.pool }}.timer"

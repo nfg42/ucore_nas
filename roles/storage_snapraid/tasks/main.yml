@@ -1,0 +1,80 @@
+---
+- name: Ensure content subvol roots exist (one per disk)
+  ansible.builtin.command: "btrfs subvolume create {{ item }}"
+  args: { creates: "{{ item }}" }
+  loop: "{{ snapraid.content_subvol_roots }}"
+
+- name: Install snapraid.conf
+  ansible.builtin.template:
+    src: snapraid.conf.j2
+    dest: /etc/snapraid.conf
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Sync timer/service
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/snapraid-sync.service
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=SnapRAID sync
+      After=local-fs.target
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/bin/snapraid sync -l /var/log/snapraid-sync.log
+
+- name: Sync timer unit
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/snapraid-sync.timer
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=Nightly SnapRAID sync
+
+      [Timer]
+      OnCalendar=*-*-* 03:05:00
+      Persistent=true
+
+      [Install]
+      WantedBy=timers.target
+
+- name: Scrub service/timer (Sunday 04:15)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/snapraid-scrub.service
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=SnapRAID scrub
+      After=local-fs.target
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/bin/snapraid scrub -p 10 -o 10 -l /var/log/snapraid-scrub.log
+  register: scrub_unit
+
+- name: Scrub timer
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/snapraid-scrub.timer
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=Weekly SnapRAID scrub (Sunday)
+
+      [Timer]
+      OnCalendar=Sun *-*-* 04:15:00
+      Persistent=true
+
+      [Install]
+      WantedBy=timers.target
+
+- name: Enable SnapRAID timers
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop:
+    - snapraid-sync.timer
+    - snapraid-scrub.timer

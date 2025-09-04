@@ -1,0 +1,9 @@
+# ---> Ansible
+*.retry
+
+# ---> uCore
+*.iso
+*.iso.sig
+*.tar
+
+*.zip

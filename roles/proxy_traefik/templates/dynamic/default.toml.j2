@@ -1,0 +1,12 @@
+# Example router/service for Plex (disabled if Plex not enabled)
+{% if services.plex.enabled | default(false) %}
+[http.routers.plex]
+  rule = "Host(`plex.{{ site_domain }}`)"
+  entryPoints = ["websecure"]
+  service = "plex"
+  tls = true
+
+[http.services.plex.loadBalancer.servers]
+  [[http.services.plex.loadBalancer.servers]]
+    url = "http://plex:{{ services.plex.port }}"
+{% endif %}

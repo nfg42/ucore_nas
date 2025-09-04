@@ -1,0 +1,20 @@
+[connection]
+id={{ item.value.bridge }}
+uuid={{ 99999999 | random | to_uuid }}
+type=bridge
+autoconnect=false
+interface-name={{ item.value.bridge }}
+
+[bridge]
+stp=false
+multicast-snooping={{ 'false' if item.value.ipv6 | default(false) else 'true' }}
+
+[ipv4]
+method=disabled
+
+[ipv6]
+method=disabled
+
+# NOTE: Create VLAN subif and enslave to bridge manually after review:
+# nmcli con add type vlan ifname {{ hostvars[inventory_hostname].network.uplink_iface | default('enp3s0') }}.{{ item.key }} dev {{ hostvars[inventory_hostname].network.uplink_iface | default('enp3s0') }} id {{ item.key }}
+# nmcli con add type bridge-slave ifname {{ hostvars[inventory_hostname].network.uplink_iface | default('enp3s0') }}.{{ item.key }} master {{ item.value.bridge }}
